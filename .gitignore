@@ -1,0 +1,20 @@
+# Freebuff workspace metadata
+.freebuff/
+
+# Scratch builds and compiler output
+.tmp-*/
+*.cso
+out.hlsl
+out.*.hlsl
+
+# Archives and logs
+*.zip
+*.log
+
+# OS / editor cruft
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
