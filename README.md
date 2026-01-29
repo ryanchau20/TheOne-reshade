@@ -127,7 +127,9 @@ Everything lives in `reshade/ShaderLab.fx`: add a uniform block, a pixel shader,
 ```hlsl
 uniform float Tint_Amount <
     ui_type = "slider";
-    ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
+    ui_min = 0.0;
+    ui_max = 1.0;
+    ui_step = 0.01;
     ui_label = "Amount";
     ui_category = "Tint";
 > = 0.5;

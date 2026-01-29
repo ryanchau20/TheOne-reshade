@@ -1,23 +1,8 @@
-/*
- * ShaderLab for ReShade
- * ---------------------
- * Dither, ASCII, halftone, sketch and friends as ReShade post-processing
- * techniques.
- *
- * Install: put ShaderLab.fx AND ascii_atlas.png together in a folder below your
- * ReShade "Shaders" directory, e.g. reshade-shaders/Shaders/ShaderLab/
- * Requires ReShade.fxh from crosire/reshade-shaders (shipped with ReShade).
- *
- * Enable one or more "ShaderLab ..." techniques in the ReShade overlay.
- * Techniques run in the order they are listed below; disabling a technique
- * removes it from the chain.
- */
+// ShaderLab for ReShade. See README.md for install and usage.
 
 #include "ReShade.fxh"
 
 #define ASCII_GLYPHS 10.0
-
-/* ------------------------------------------------------------------ helpers */
 
 float SL_Luma(float3 color)
 {
@@ -52,7 +37,6 @@ float3 SL_Sample(float2 uv)
     return tex2D(ReShade::BackBuffer, saturate(uv)).rgb;
 }
 
-// Anti-aliased line mask for crosshatching. `p` is in screen pixels.
 float SL_LineMask(float2 p, float angle, float spacing, float thickness)
 {
     float a = radians(angle);
@@ -62,7 +46,6 @@ float SL_LineMask(float2 p, float angle, float spacing, float thickness)
     return 1.0 - smoothstep(halfWidth - 0.5, halfWidth + 0.5, distanceToLine);
 }
 
-// Sobel gradient magnitude of luminance.
 float SL_SobelEdge(float2 uv, float radius)
 {
     float2 texel = float2(BUFFER_RCP_WIDTH, BUFFER_RCP_HEIGHT) * max(radius, 1.0);
@@ -81,7 +64,6 @@ float SL_SobelEdge(float2 uv, float radius)
     return sqrt(gx * gx + gy * gy);
 }
 
-// Dot coverage for one halftone screen at a given angle.
 float SL_DotCoverage(float amount, float2 uv, float pitch, float angle)
 {
     float2 p = uv * float2(BUFFER_WIDTH, BUFFER_HEIGHT) / pitch;
@@ -96,52 +78,113 @@ float SL_DotCoverage(float amount, float2 uv, float pitch, float angle)
 
 float3 SL_PaletteColor(int index, int palette)
 {
-    if (palette == 0) // Game Boy DMG
+    if (palette == 0)
     {
-        if (index <= 0) return float3(0.059, 0.220, 0.059);
-        if (index == 1) return float3(0.188, 0.384, 0.188);
-        if (index == 2) return float3(0.545, 0.675, 0.059);
+        if (index <= 0)
+        {
+            return float3(0.059, 0.220, 0.059);
+        }
+
+        if (index == 1)
+        {
+            return float3(0.188, 0.384, 0.188);
+        }
+
+        if (index == 2)
+        {
+            return float3(0.545, 0.675, 0.059);
+        }
+
         return float3(0.608, 0.737, 0.059);
     }
-    if (palette == 1) // C64 greys
+
+    if (palette == 1)
     {
-        if (index <= 0) return float3(0.0, 0.0, 0.0);
-        if (index == 1) return float3(0.271, 0.271, 0.271);
-        if (index == 2) return float3(0.561, 0.561, 0.561);
+        if (index <= 0)
+        {
+            return float3(0.0, 0.0, 0.0);
+        }
+
+        if (index == 1)
+        {
+            return float3(0.271, 0.271, 0.271);
+        }
+
+        if (index == 2)
+        {
+            return float3(0.561, 0.561, 0.561);
+        }
+
         return float3(0.941, 0.941, 0.941);
     }
-    if (palette == 2) // CGA cyan / magenta
+
+    if (palette == 2)
     {
-        if (index <= 0) return float3(0.0, 0.0, 0.0);
-        if (index == 1) return float3(0.0, 0.667, 0.667);
-        if (index == 2) return float3(0.667, 0.0, 0.667);
+        if (index <= 0)
+        {
+            return float3(0.0, 0.0, 0.0);
+        }
+
+        if (index == 1)
+        {
+            return float3(0.0, 0.667, 0.667);
+        }
+
+        if (index == 2)
+        {
+            return float3(0.667, 0.0, 0.667);
+        }
+
         return float3(1.0, 1.0, 1.0);
     }
-    if (palette == 3) // Sepia
+
+    if (palette == 3)
     {
-        if (index <= 0) return float3(0.11, 0.07, 0.04);
-        if (index == 1) return float3(0.35, 0.24, 0.14);
-        if (index == 2) return float3(0.66, 0.53, 0.36);
+        if (index <= 0)
+        {
+            return float3(0.11, 0.07, 0.04);
+        }
+
+        if (index == 1)
+        {
+            return float3(0.35, 0.24, 0.14);
+        }
+
+        if (index == 2)
+        {
+            return float3(0.66, 0.53, 0.36);
+        }
+
         return float3(0.95, 0.87, 0.70);
     }
 
-    // Monochrome
     float value = float(index) / 3.0;
     return float3(value, value, value);
 }
 
 float3 SL_HeatColor(float t)
 {
-    if (t < 0.25) return lerp(float3(0.02, 0.05, 0.25), float3(0.0, 0.60, 0.85), t / 0.25);
-    if (t < 0.50) return lerp(float3(0.0, 0.60, 0.85), float3(0.55, 0.90, 0.20), (t - 0.25) / 0.25);
-    if (t < 0.75) return lerp(float3(0.55, 0.90, 0.20), float3(1.0, 0.65, 0.05), (t - 0.50) / 0.25);
+    if (t < 0.25)
+    {
+        return lerp(float3(0.02, 0.05, 0.25), float3(0.0, 0.60, 0.85), t / 0.25);
+    }
+
+    if (t < 0.50)
+    {
+        return lerp(float3(0.0, 0.60, 0.85), float3(0.55, 0.90, 0.20), (t - 0.25) / 0.25);
+    }
+
+    if (t < 0.75)
+    {
+        return lerp(float3(0.55, 0.90, 0.20), float3(1.0, 0.65, 0.05), (t - 0.50) / 0.25);
+    }
+
     return lerp(float3(1.0, 0.65, 0.05), float3(1.0, 0.98, 0.90), (t - 0.75) / 0.25);
 }
 
-/* ------------------------------------------------------------------ atlas */
-
-// White-on-black glyph ramp " .:-=+*#%@", generated by tools/make-ascii-atlas.js.
-texture2D AsciiAtlas < source = "ascii_atlas.png"; >
+texture2D AsciiAtlas <
+    source = "ascii_atlas.png";
+>
 {
     Width = 160;
     Height = 24;
@@ -158,32 +201,38 @@ sampler2D AsciiAtlasSampler
     MipFilter = LINEAR;
 };
 
-/* ------------------------------------------------------------------ settings */
-
 uniform float Adjust_Brightness <
     ui_type = "slider";
-    ui_min = -0.5; ui_max = 0.5; ui_step = 0.01;
+    ui_min = -0.5;
+    ui_max = 0.5;
+    ui_step = 0.01;
     ui_label = "Brightness";
     ui_category = "Adjust";
 > = 0.0;
 
 uniform float Adjust_Contrast <
     ui_type = "slider";
-    ui_min = 0.0; ui_max = 2.5; ui_step = 0.01;
+    ui_min = 0.0;
+    ui_max = 2.5;
+    ui_step = 0.01;
     ui_label = "Contrast";
     ui_category = "Adjust";
 > = 1.0;
 
 uniform float Adjust_Saturation <
     ui_type = "slider";
-    ui_min = 0.0; ui_max = 2.0; ui_step = 0.01;
+    ui_min = 0.0;
+    ui_max = 2.0;
+    ui_step = 0.01;
     ui_label = "Saturation";
     ui_category = "Adjust";
 > = 1.0;
 
 uniform float Adjust_Gamma <
     ui_type = "slider";
-    ui_min = 0.4; ui_max = 2.5; ui_step = 0.01;
+    ui_min = 0.4;
+    ui_max = 2.5;
+    ui_step = 0.01;
     ui_label = "Gamma";
     ui_category = "Adjust";
 > = 1.0;
@@ -196,28 +245,36 @@ uniform bool Adjust_Invert <
 
 uniform float Kaleidoscope_Segments <
     ui_type = "slider";
-    ui_min = 2.0; ui_max = 16.0; ui_step = 1.0;
+    ui_min = 2.0;
+    ui_max = 16.0;
+    ui_step = 1.0;
     ui_label = "Segments";
     ui_category = "Kaleidoscope";
 > = 6.0;
 
 uniform float Kaleidoscope_Rotation <
     ui_type = "slider";
-    ui_min = 0.0; ui_max = 360.0; ui_step = 1.0;
+    ui_min = 0.0;
+    ui_max = 360.0;
+    ui_step = 1.0;
     ui_label = "Rotation";
     ui_category = "Kaleidoscope";
 > = 0.0;
 
 uniform float Kaleidoscope_Zoom <
     ui_type = "slider";
-    ui_min = 0.2; ui_max = 3.0; ui_step = 0.01;
+    ui_min = 0.2;
+    ui_max = 3.0;
+    ui_step = 0.01;
     ui_label = "Zoom";
     ui_category = "Kaleidoscope";
 > = 1.0;
 
 uniform float Kaleidoscope_Blend <
     ui_type = "slider";
-    ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
+    ui_min = 0.0;
+    ui_max = 1.0;
+    ui_step = 0.01;
     ui_label = "Blend";
     ui_category = "Kaleidoscope";
 > = 1.0;
@@ -225,7 +282,9 @@ uniform float Kaleidoscope_Blend <
 
 uniform float Pixelate_Size <
     ui_type = "slider";
-    ui_min = 1.0; ui_max = 40.0; ui_step = 1.0;
+    ui_min = 1.0;
+    ui_max = 40.0;
+    ui_step = 1.0;
     ui_label = "Cell size";
     ui_tooltip = "Pixel block size in screen pixels.";
     ui_category = "Pixelate";
@@ -233,7 +292,9 @@ uniform float Pixelate_Size <
 
 uniform float Pixelate_Blend <
     ui_type = "slider";
-    ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
+    ui_min = 0.0;
+    ui_max = 1.0;
+    ui_step = 0.01;
     ui_label = "Blend";
     ui_category = "Pixelate";
 > = 1.0;
@@ -241,14 +302,18 @@ uniform float Pixelate_Blend <
 
 uniform float Posterize_Levels <
     ui_type = "slider";
-    ui_min = 2.0; ui_max = 16.0; ui_step = 1.0;
+    ui_min = 2.0;
+    ui_max = 16.0;
+    ui_step = 1.0;
     ui_label = "Levels";
     ui_category = "Posterize";
 > = 6.0;
 
 uniform float Posterize_Blend <
     ui_type = "slider";
-    ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
+    ui_min = 0.0;
+    ui_max = 1.0;
+    ui_step = 0.01;
     ui_label = "Blend";
     ui_category = "Posterize";
 > = 1.0;
@@ -263,7 +328,9 @@ uniform int Dither_Pattern <
 
 uniform float Dither_Levels <
     ui_type = "slider";
-    ui_min = 2.0; ui_max = 8.0; ui_step = 1.0;
+    ui_min = 2.0;
+    ui_max = 8.0;
+    ui_step = 1.0;
     ui_label = "Levels";
     ui_tooltip = "Number of output tones. 2 = pure black and white.";
     ui_category = "Dither";
@@ -271,7 +338,9 @@ uniform float Dither_Levels <
 
 uniform float Dither_CellSize <
     ui_type = "slider";
-    ui_min = 1.0; ui_max = 24.0; ui_step = 1.0;
+    ui_min = 1.0;
+    ui_max = 24.0;
+    ui_step = 1.0;
     ui_label = "Cell size";
     ui_category = "Dither";
 > = 2.0;
@@ -283,14 +352,18 @@ uniform bool Dither_Mono <
 
 uniform float Dither_Bias <
     ui_type = "slider";
-    ui_min = -0.4; ui_max = 0.4; ui_step = 0.01;
+    ui_min = -0.4;
+    ui_max = 0.4;
+    ui_step = 0.01;
     ui_label = "Bias";
     ui_category = "Dither";
 > = 0.0;
 
 uniform float Dither_Amount <
     ui_type = "slider";
-    ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
+    ui_min = 0.0;
+    ui_max = 1.0;
+    ui_step = 0.01;
     ui_label = "Amount";
     ui_category = "Dither";
 > = 1.0;
@@ -312,14 +385,18 @@ uniform int PaletteDither_Pattern <
 
 uniform float PaletteDither_CellSize <
     ui_type = "slider";
-    ui_min = 1.0; ui_max = 8.0; ui_step = 1.0;
+    ui_min = 1.0;
+    ui_max = 8.0;
+    ui_step = 1.0;
     ui_label = "Cell size";
     ui_category = "Palette Dither";
 > = 2.0;
 
 uniform float PaletteDither_Amount <
     ui_type = "slider";
-    ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
+    ui_min = 0.0;
+    ui_max = 1.0;
+    ui_step = 0.01;
     ui_label = "Amount";
     ui_category = "Palette Dither";
 > = 1.0;
@@ -327,7 +404,9 @@ uniform float PaletteDither_Amount <
 
 uniform float ASCII_CellSize <
     ui_type = "slider";
-    ui_min = 4.0; ui_max = 32.0; ui_step = 1.0;
+    ui_min = 4.0;
+    ui_max = 32.0;
+    ui_step = 1.0;
     ui_label = "Cell height";
     ui_tooltip = "Character height in screen pixels.";
     ui_category = "ASCII";
@@ -335,14 +414,18 @@ uniform float ASCII_CellSize <
 
 uniform float ASCII_Contrast <
     ui_type = "slider";
-    ui_min = 0.4; ui_max = 2.4; ui_step = 0.01;
+    ui_min = 0.4;
+    ui_max = 2.4;
+    ui_step = 0.01;
     ui_label = "Contrast";
     ui_category = "ASCII";
 > = 1.25;
 
 uniform float ASCII_Gain <
     ui_type = "slider";
-    ui_min = 0.4; ui_max = 2.5; ui_step = 0.01;
+    ui_min = 0.4;
+    ui_max = 2.5;
+    ui_step = 0.01;
     ui_label = "Glyph gain";
     ui_category = "ASCII";
 > = 1.2;
@@ -372,14 +455,18 @@ uniform float3 ASCII_Paper <
 
 uniform float Halftone_Pitch <
     ui_type = "slider";
-    ui_min = 2.0; ui_max = 40.0; ui_step = 1.0;
+    ui_min = 2.0;
+    ui_max = 40.0;
+    ui_step = 1.0;
     ui_label = "Dot pitch";
     ui_category = "Halftone";
 > = 8.0;
 
 uniform float Halftone_Angle <
     ui_type = "slider";
-    ui_min = 0.0; ui_max = 90.0; ui_step = 1.0;
+    ui_min = 0.0;
+    ui_max = 90.0;
+    ui_step = 1.0;
     ui_label = "Angle";
     ui_category = "Halftone";
 > = 45.0;
@@ -415,7 +502,9 @@ uniform float3 Halftone_Paper <
 
 uniform float Halftone_Blend <
     ui_type = "slider";
-    ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
+    ui_min = 0.0;
+    ui_max = 1.0;
+    ui_step = 0.01;
     ui_label = "Blend";
     ui_category = "Halftone";
 > = 1.0;
@@ -423,7 +512,9 @@ uniform float Halftone_Blend <
 
 uniform float ColorHalftone_Pitch <
     ui_type = "slider";
-    ui_min = 2.0; ui_max = 24.0; ui_step = 1.0;
+    ui_min = 2.0;
+    ui_max = 24.0;
+    ui_step = 1.0;
     ui_label = "Dot pitch";
     ui_tooltip = "Lower values give a coarser, more visible print screen.";
     ui_category = "Color Halftone";
@@ -431,7 +522,9 @@ uniform float ColorHalftone_Pitch <
 
 uniform float ColorHalftone_Angle <
     ui_type = "slider";
-    ui_min = 0.0; ui_max = 90.0; ui_step = 1.0;
+    ui_min = 0.0;
+    ui_max = 90.0;
+    ui_step = 1.0;
     ui_label = "Screen angle";
     ui_tooltip = "Channels are screened 15 and 60 degrees apart from this angle.";
     ui_category = "Color Halftone";
@@ -439,7 +532,9 @@ uniform float ColorHalftone_Angle <
 
 uniform float ColorHalftone_Blend <
     ui_type = "slider";
-    ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
+    ui_min = 0.0;
+    ui_max = 1.0;
+    ui_step = 0.01;
     ui_label = "Blend";
     ui_category = "Color Halftone";
 > = 1.0;
@@ -447,21 +542,27 @@ uniform float ColorHalftone_Blend <
 
 uniform float Crosshatch_Spacing <
     ui_type = "slider";
-    ui_min = 2.0; ui_max = 20.0; ui_step = 1.0;
+    ui_min = 2.0;
+    ui_max = 20.0;
+    ui_step = 1.0;
     ui_label = "Line spacing";
     ui_category = "Crosshatch";
 > = 6.0;
 
 uniform float Crosshatch_Thickness <
     ui_type = "slider";
-    ui_min = 0.05; ui_max = 0.60; ui_step = 0.01;
+    ui_min = 0.05;
+    ui_max = 0.60;
+    ui_step = 0.01;
     ui_label = "Stroke width";
     ui_category = "Crosshatch";
 > = 0.30;
 
 uniform float Crosshatch_Angle <
     ui_type = "slider";
-    ui_min = 0.0; ui_max = 90.0; ui_step = 1.0;
+    ui_min = 0.0;
+    ui_max = 90.0;
+    ui_step = 1.0;
     ui_label = "Angle";
     ui_category = "Crosshatch";
 > = 45.0;
@@ -480,7 +581,9 @@ uniform float3 Crosshatch_Paper <
 
 uniform float Crosshatch_Blend <
     ui_type = "slider";
-    ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
+    ui_min = 0.0;
+    ui_max = 1.0;
+    ui_step = 0.01;
     ui_label = "Blend";
     ui_category = "Crosshatch";
 > = 1.0;
@@ -488,7 +591,9 @@ uniform float Crosshatch_Blend <
 
 uniform float Outline_Radius <
     ui_type = "slider";
-    ui_min = 1.0; ui_max = 4.0; ui_step = 1.0;
+    ui_min = 1.0;
+    ui_max = 4.0;
+    ui_step = 1.0;
     ui_label = "Sample radius";
     ui_tooltip = "Pixels between samples. Higher values catch thicker edges.";
     ui_category = "Outline";
@@ -496,14 +601,18 @@ uniform float Outline_Radius <
 
 uniform float Outline_Strength <
     ui_type = "slider";
-    ui_min = 0.0; ui_max = 4.0; ui_step = 0.01;
+    ui_min = 0.0;
+    ui_max = 4.0;
+    ui_step = 0.01;
     ui_label = "Strength";
     ui_category = "Outline";
 > = 1.5;
 
 uniform float Outline_Threshold <
     ui_type = "slider";
-    ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
+    ui_min = 0.0;
+    ui_max = 1.0;
+    ui_step = 0.01;
     ui_label = "Threshold";
     ui_category = "Outline";
 > = 0.08;
@@ -521,7 +630,9 @@ uniform float3 Outline_Ink <
 
 uniform float Outline_Blend <
     ui_type = "slider";
-    ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
+    ui_min = 0.0;
+    ui_max = 1.0;
+    ui_step = 0.01;
     ui_label = "Blend";
     ui_category = "Outline";
 > = 1.0;
@@ -529,21 +640,27 @@ uniform float Outline_Blend <
 
 uniform float Comic_Levels <
     ui_type = "slider";
-    ui_min = 2.0; ui_max = 10.0; ui_step = 1.0;
+    ui_min = 2.0;
+    ui_max = 10.0;
+    ui_step = 1.0;
     ui_label = "Color levels";
     ui_category = "Comic";
 > = 4.0;
 
 uniform float Comic_EdgeStrength <
     ui_type = "slider";
-    ui_min = 0.0; ui_max = 4.0; ui_step = 0.01;
+    ui_min = 0.0;
+    ui_max = 4.0;
+    ui_step = 0.01;
     ui_label = "Outline strength";
     ui_category = "Comic";
 > = 1.2;
 
 uniform float Comic_EdgeThreshold <
     ui_type = "slider";
-    ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
+    ui_min = 0.0;
+    ui_max = 1.0;
+    ui_step = 0.01;
     ui_label = "Outline threshold";
     ui_category = "Comic";
 > = 0.10;
@@ -556,7 +673,9 @@ uniform float3 Comic_Ink <
 
 uniform float Comic_Blend <
     ui_type = "slider";
-    ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
+    ui_min = 0.0;
+    ui_max = 1.0;
+    ui_step = 0.01;
     ui_label = "Blend";
     ui_category = "Comic";
 > = 1.0;
@@ -564,7 +683,9 @@ uniform float Comic_Blend <
 
 uniform float Thermal_Contrast <
     ui_type = "slider";
-    ui_min = 0.3; ui_max = 3.0; ui_step = 0.01;
+    ui_min = 0.3;
+    ui_max = 3.0;
+    ui_step = 0.01;
     ui_label = "Contrast";
     ui_category = "Thermal";
 > = 1.0;
@@ -576,7 +697,9 @@ uniform bool Thermal_Invert <
 
 uniform float Thermal_Blend <
     ui_type = "slider";
-    ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
+    ui_min = 0.0;
+    ui_max = 1.0;
+    ui_step = 0.01;
     ui_label = "Blend";
     ui_category = "Thermal";
 > = 1.0;
@@ -596,14 +719,18 @@ uniform float3 Duotone_Light <
 
 uniform float Duotone_Gamma <
     ui_type = "slider";
-    ui_min = 0.4; ui_max = 2.2; ui_step = 0.01;
+    ui_min = 0.4;
+    ui_max = 2.2;
+    ui_step = 0.01;
     ui_label = "Gamma";
     ui_category = "Duotone";
 > = 1.0;
 
 uniform float Duotone_Blend <
     ui_type = "slider";
-    ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
+    ui_min = 0.0;
+    ui_max = 1.0;
+    ui_step = 0.01;
     ui_label = "Blend";
     ui_category = "Duotone";
 > = 1.0;
@@ -611,7 +738,9 @@ uniform float Duotone_Blend <
 
 uniform float RGBShift_Distance <
     ui_type = "slider";
-    ui_min = 0.0; ui_max = 24.0; ui_step = 1.0;
+    ui_min = 0.0;
+    ui_max = 24.0;
+    ui_step = 1.0;
     ui_label = "Distance";
     ui_tooltip = "Channel offset in pixels.";
     ui_category = "RGB Shift";
@@ -619,7 +748,9 @@ uniform float RGBShift_Distance <
 
 uniform float RGBShift_Angle <
     ui_type = "slider";
-    ui_min = -180.0; ui_max = 180.0; ui_step = 1.0;
+    ui_min = -180.0;
+    ui_max = 180.0;
+    ui_step = 1.0;
     ui_label = "Angle";
     ui_category = "RGB Shift";
 > = 0.0;
@@ -627,7 +758,9 @@ uniform float RGBShift_Angle <
 
 uniform float Sharpen_Radius <
     ui_type = "slider";
-    ui_min = 1.0; ui_max = 4.0; ui_step = 1.0;
+    ui_min = 1.0;
+    ui_max = 4.0;
+    ui_step = 1.0;
     ui_label = "Radius";
     ui_tooltip = "Samples taken this many pixels away, in pixels.";
     ui_category = "Sharpen";
@@ -635,7 +768,9 @@ uniform float Sharpen_Radius <
 
 uniform float Sharpen_Amount <
     ui_type = "slider";
-    ui_min = 0.0; ui_max = 2.0; ui_step = 0.01;
+    ui_min = 0.0;
+    ui_max = 2.0;
+    ui_step = 0.01;
     ui_label = "Amount";
     ui_category = "Sharpen";
 > = 0.7;
@@ -643,14 +778,18 @@ uniform float Sharpen_Amount <
 
 uniform float Blur_Radius <
     ui_type = "slider";
-    ui_min = 1.0; ui_max = 8.0; ui_step = 1.0;
+    ui_min = 1.0;
+    ui_max = 8.0;
+    ui_step = 1.0;
     ui_label = "Radius";
     ui_category = "Blur";
 > = 2.0;
 
 uniform float Blur_Blend <
     ui_type = "slider";
-    ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
+    ui_min = 0.0;
+    ui_max = 1.0;
+    ui_step = 0.01;
     ui_label = "Blend";
     ui_category = "Blur";
 > = 1.0;
@@ -658,14 +797,18 @@ uniform float Blur_Blend <
 
 uniform float Glitch_RowHeight <
     ui_type = "slider";
-    ui_min = 4.0; ui_max = 120.0; ui_step = 1.0;
+    ui_min = 4.0;
+    ui_max = 120.0;
+    ui_step = 1.0;
     ui_label = "Slice height";
     ui_category = "Glitch";
 > = 32.0;
 
 uniform float Glitch_Density <
     ui_type = "slider";
-    ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
+    ui_min = 0.0;
+    ui_max = 1.0;
+    ui_step = 0.01;
     ui_label = "Density";
     ui_tooltip = "Fraction of slices that get displaced each update.";
     ui_category = "Glitch";
@@ -673,7 +816,9 @@ uniform float Glitch_Density <
 
 uniform float Glitch_Amount <
     ui_type = "slider";
-    ui_min = 0.0; ui_max = 60.0; ui_step = 1.0;
+    ui_min = 0.0;
+    ui_max = 60.0;
+    ui_step = 1.0;
     ui_label = "Displacement";
     ui_tooltip = "Maximum horizontal shift in screen pixels.";
     ui_category = "Glitch";
@@ -681,59 +826,78 @@ uniform float Glitch_Amount <
 
 uniform float Glitch_Speed <
     ui_type = "slider";
-    ui_min = 0.0; ui_max = 3.0; ui_step = 0.01;
+    ui_min = 0.0;
+    ui_max = 3.0;
+    ui_step = 0.01;
     ui_label = "Speed";
     ui_category = "Glitch";
 > = 0.50;
 
 uniform float Glitch_ColorSplit <
     ui_type = "slider";
-    ui_min = 0.0; ui_max = 24.0; ui_step = 1.0;
+    ui_min = 0.0;
+    ui_max = 24.0;
+    ui_step = 1.0;
     ui_label = "Color split";
     ui_category = "Glitch";
 > = 3.0;
 
 uniform float Glitch_Blend <
     ui_type = "slider";
-    ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
+    ui_min = 0.0;
+    ui_max = 1.0;
+    ui_step = 0.01;
     ui_label = "Blend";
     ui_category = "Glitch";
 > = 1.0;
 
 
-uniform float Timer < source = "timer"; hidden = true; >;
+uniform float Timer <
+    source = "timer";
+    hidden = true;
+>;
 
 uniform float Film_Vignette <
     ui_type = "slider";
-    ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
+    ui_min = 0.0;
+    ui_max = 1.0;
+    ui_step = 0.01;
     ui_label = "Vignette";
     ui_category = "Film";
 > = 0.35;
 
 uniform float Film_Grain <
     ui_type = "slider";
-    ui_min = 0.0; ui_max = 0.30; ui_step = 0.005;
+    ui_min = 0.0;
+    ui_max = 0.30;
+    ui_step = 0.005;
     ui_label = "Grain";
     ui_category = "Film";
 > = 0.05;
 
 uniform float Film_GrainSize <
     ui_type = "slider";
-    ui_min = 1.0; ui_max = 6.0; ui_step = 1.0;
+    ui_min = 1.0;
+    ui_max = 6.0;
+    ui_step = 1.0;
     ui_label = "Grain size";
     ui_category = "Film";
 > = 2.0;
 
 uniform float Film_Contrast <
     ui_type = "slider";
-    ui_min = 0.5; ui_max = 2.0; ui_step = 0.01;
+    ui_min = 0.5;
+    ui_max = 2.0;
+    ui_step = 0.01;
     ui_label = "Contrast";
     ui_category = "Film";
 > = 1.05;
 
 uniform float Film_Saturation <
     ui_type = "slider";
-    ui_min = 0.0; ui_max = 2.0; ui_step = 0.01;
+    ui_min = 0.0;
+    ui_max = 2.0;
+    ui_step = 0.01;
     ui_label = "Saturation";
     ui_category = "Film";
 > = 1.0;
@@ -741,33 +905,39 @@ uniform float Film_Saturation <
 
 uniform float CRT_LinePitch <
     ui_type = "slider";
-    ui_min = 2.0; ui_max = 12.0; ui_step = 1.0;
+    ui_min = 2.0;
+    ui_max = 12.0;
+    ui_step = 1.0;
     ui_label = "Line pitch";
     ui_category = "CRT";
 > = 4.0;
 
 uniform float CRT_Scanlines <
     ui_type = "slider";
-    ui_min = 0.0; ui_max = 0.8; ui_step = 0.01;
+    ui_min = 0.0;
+    ui_max = 0.8;
+    ui_step = 0.01;
     ui_label = "Scanlines";
     ui_category = "CRT";
 > = 0.25;
 
 uniform float CRT_Curvature <
     ui_type = "slider";
-    ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
+    ui_min = 0.0;
+    ui_max = 1.0;
+    ui_step = 0.01;
     ui_label = "Curvature";
     ui_category = "CRT";
 > = 0.2;
 
 uniform float CRT_Vignette <
     ui_type = "slider";
-    ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
+    ui_min = 0.0;
+    ui_max = 1.0;
+    ui_step = 0.01;
     ui_label = "Vignette";
     ui_category = "CRT";
 > = 0.25;
-
-/* ------------------------------------------------------------------ pixels */
 
 float3 PS_ShaderLabAdjust(float4 vpos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
@@ -780,7 +950,9 @@ float3 PS_ShaderLabAdjust(float4 vpos : SV_Position, float2 uv : TEXCOORD) : SV_
     color = lerp(float3(luma, luma, luma), color, Adjust_Saturation);
 
     if (Adjust_Invert)
+    {
         color = 1.0 - color;
+    }
 
     return saturate(color);
 }
@@ -838,14 +1010,23 @@ float3 PS_ShaderLabDither(float4 vpos : SV_Position, float2 uv : TEXCOORD) : SV_
     float3 color = SL_Sample(blockUV) + Dither_Bias;
 
     float threshold;
+
     if (Dither_Pattern == 0)
+    {
         threshold = SL_Bayer2(cell);
+    }
     else if (Dither_Pattern == 1)
+    {
         threshold = SL_Bayer4(cell);
+    }
     else if (Dither_Pattern == 2)
+    {
         threshold = SL_Bayer8(cell);
+    }
     else
+    {
         threshold = SL_Hash(cell + blockUV * 37.0);
+    }
 
     float steps = max(Dither_Levels - 1.0, 1.0);
     float3 quantized;
@@ -876,12 +1057,19 @@ float3 PS_ShaderLabPaletteDither(float4 vpos : SV_Position, float2 uv : TEXCOORD
     float luma = saturate(SL_Luma(source));
 
     float threshold;
+
     if (PaletteDither_Pattern == 0)
+    {
         threshold = SL_Bayer4(cell);
+    }
     else if (PaletteDither_Pattern == 1)
+    {
         threshold = SL_Bayer8(cell);
+    }
     else
+    {
         threshold = SL_Hash(cell + blockUV * 37.0);
+    }
 
     float level = clamp(floor(luma * 3.0 + threshold), 0.0, 3.0);
     float3 color = SL_PaletteColor(int(level), PaletteDither_Palette);
@@ -901,7 +1089,6 @@ float3 PS_ShaderLabAscii(float4 vpos : SV_Position, float2 uv : TEXCOORD) : SV_T
     float2 f = frac(p);
     float2 cellUV = (cell + 0.5) / grid;
 
-    // Average luminance over the cell so glyph choice matches perceived tone.
     float luma = 0.0;
     luma += SL_Luma(SL_Sample((cell + float2(0.25, 0.25)) / grid));
     luma += SL_Luma(SL_Sample((cell + float2(0.75, 0.25)) / grid));
@@ -911,7 +1098,9 @@ float3 PS_ShaderLabAscii(float4 vpos : SV_Position, float2 uv : TEXCOORD) : SV_T
 
     float3 base = SL_Sample(cellUV);
     if (ASCII_Invert)
+    {
         luma = 1.0 - luma;
+    }
 
     luma = saturate((luma - 0.5) * ASCII_Contrast + 0.5);
 
@@ -942,7 +1131,9 @@ float3 PS_ShaderLabHalftone(float4 vpos : SV_Position, float2 uv : TEXCOORD) : S
     float3 source = SL_Sample(uv);
     float luma = saturate(SL_Luma(source));
     if (Halftone_Invert)
+    {
         luma = 1.0 - luma;
+    }
 
     float radius = (Halftone_Shape == 0 ? 0.564 : 0.5) * sqrt(luma);
     float antialias = 1.2 / pitch;
@@ -1026,7 +1217,9 @@ float3 PS_ShaderLabThermal(float4 vpos : SV_Position, float2 uv : TEXCOORD) : SV
     float value = saturate(SL_Luma(source));
     value = saturate((value - 0.5) * Thermal_Contrast + 0.5);
     if (Thermal_Invert)
+    {
         value = 1.0 - value;
+    }
 
     return lerp(source, SL_HeatColor(value), saturate(Thermal_Blend));
 }
@@ -1129,7 +1322,9 @@ float3 PS_ShaderLabCrt(float4 vpos : SV_Position, float2 uv : TEXCOORD) : SV_Tar
     float2 warped = curved * 0.5 + 0.5;
 
     if (warped.x < 0.0 || warped.x > 1.0 || warped.y < 0.0 || warped.y > 1.0)
+    {
         return float3(0.0, 0.0, 0.0);
+    }
 
     float3 color = SL_Sample(warped);
 
@@ -1142,12 +1337,6 @@ float3 PS_ShaderLabCrt(float4 vpos : SV_Position, float2 uv : TEXCOORD) : SV_Tar
 
     return saturate(color);
 }
-
-/* ------------------------------------------------------------------ techniques
- * All disabled by default so enabling the effect never changes the image until
- * you pick a filter. Techniques execute in the order listed, so stacking works
- * by enabling several.
- */
 
 technique ShaderLab_Adjust <
     enabled = false;
